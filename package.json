@@ -1,0 +1,68 @@
+{
+  "name": "terralink",
+  "version": "1.0.0",
+  "description": "Terralink Browser",
+  "main": "index.js",
+  "scripts": {
+    "start": "electron .",
+    "compile": "electron compiler.js",
+    "build:portable": "electron-builder --dir",
+    "build:installer": "electron-builder --win --x64"
+  },
+  "dependencies": {
+    "bytenode": "^1.5.7",
+    "dotenv": "^16.4.5",
+    "keytar": "^7.9.0",
+    "node-machine-id": "^1.1.12",
+    "qr-image": "^3.2.0",
+    "selfsigned": "^2.4.1",
+    "ws": "^8.21.0"
+  },
+  "devDependencies": {
+    "electron": "28.1.0",
+    "electron-builder": "24.13.3"
+  },
+  "build": {
+    "appId": "go.id.atrbpn.terralink",
+    "productName": "Terralink",
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    },
+    "files": [
+      "index.js",
+      "app/**/*",
+      "src/**/*",
+      "assets/**/*",
+      "package.json",
+      "!app/main.js",
+      "!app/logger.js",
+      "!app/state.js",
+      "!app/window-manager.js",
+      "!app/autofill-manager.js",
+      "!app/shortcut-manager.js",
+      "!app/updater.js",
+      "!app/main.js.bak",
+      "!app/proxy.js",
+      "!app/default-template.js",
+      "!app/hwid-generator.js",
+      "!app/secure-store/index.js",
+      "!app/secure-store/derive-key.js",
+      "!app/forensic.js",
+      "!app/forensic-queue.js",
+      "!app/pinned-agent.js",
+      "!app/local-bridge.js",
+      "!app/license-generator-preload.js",
+      "!private/**/*",
+      "!compiler.js"
+    ]
+  }
+}

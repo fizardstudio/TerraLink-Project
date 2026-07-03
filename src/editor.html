@@ -1,0 +1,683 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Editor Template</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 20px; background-color: #f0f0f0; color: #333; font-size: 14px; }
+    h1 { margin-top: 0; font-size: 20px; color: #1a1a1a; }
+    
+    .top-controls { background-color: #fff; padding: 15px 20px; border-radius: 8px; border: 1px solid #ccc; margin-bottom: 20px; display: flex; gap: 20px; align-items: center; }
+    .control-group { display: flex; flex-direction: column; flex: 1; }
+    .control-group label { font-weight: 500; margin-bottom: 8px; }
+    select, input[type="text"] { padding: 8px 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; }
+    
+    /* Dedicated styles for the hotkey keystroke catcher input */
+    #hotkey-input { background-color: #f8f9fa; cursor: pointer; text-align: center; font-family: monospace; font-weight: bold; color: #007bff; letter-spacing: 1px; }
+    #hotkey-input:focus { background-color: #e9ecef; outline: 2px solid #007bff; color: #0056b3; }
+    .hotkey-hint { font-size: 11px; color: #666; margin-top: 4px; }
+
+    #form-container { background-color: #fff; padding: 20px; border-radius: 8px; border: 1px solid #ccc; max-height: calc(100vh - 250px); overflow-y: auto; }
+    .form-row { display: flex; align-items: flex-start; margin-bottom: 15px; padding-bottom: 15px; border-bottom: 1px solid #eee; }
+    .form-row:last-child { border-bottom: none; margin-bottom: 0; }
+    .form-label { flex: 1; margin-right: 15px; font-weight: 500; padding-top: 8px; word-break: break-all; }
+    .form-input-container { flex: 2; display: flex; flex-direction: column; }
+    .form-input, textarea.form-input { width: 100%; padding: 8px 10px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; margin-bottom: 8px; }
+    textarea.form-input { min-height: 80px; resize: vertical; font-family: inherit; }
+    .toggle-switch { display: flex; align-items: center; font-size: 12px; color: #555; }
+    .switch { position: relative; display: inline-block; width: 40px; height: 20px; margin-right: 8px; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #ccc; transition: .4s; border-radius: 20px; }
+    .slider:before { position: absolute; content: ""; height: 14px; width: 14px; left: 3px; bottom: 3px; background-color: white; transition: .4s; border-radius: 50%; }
+    input:checked + .slider { background-color: #2196F3; }
+    input:checked + .slider:before { transform: translateX(20px); }
+    .toggle-label { user-select: none; }
+    .footer { margin-top: 20px; text-align: right; }
+    button { padding: 10px 20px; border: none; border-radius: 5px; background-color: #007bff; color: white; cursor: pointer; font-size: 14px; font-weight: bold; }
+    button:hover { background-color: #0056b3; }
+    #status, #error-status { margin-top: 15px; font-weight: bold; text-align: right; }
+    #status { color: green; } #error-status { color: red; }
+  </style>
+</head>
+<body>
+  <h1>Editor Template & Pengaturan Profil</h1>
+
+  <div class="top-controls">
+    <div class="control-group">
+      <label for="profile-selector">Pilih Profil Aktif (Untuk Mengedit Kolom Form):</label>
+      <select id="profile-selector"></select>
+    </div>
+  </div>
+
+  <div id="hotkeys-section" style="background-color: #fff; padding: 20px; border-radius: 8px; border: 1px solid #ccc; margin-bottom: 20px;">
+    <h3 style="margin-top: 0; margin-bottom: 15px; font-size: 16px; border-bottom: 1px solid #eee; padding-bottom: 10px; color: #1a1a1a;">Pengaturan Shortcut / Hotkey Global</h3>
+    <div id="hotkeys-list" style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+      <!-- Dynamic hotkeys list will be inserted here -->
+    </div>
+    <div class="hotkey-hint" style="margin-top: 10px; font-size: 11px; color: #666;">Contoh: Alt+P, Alt+S, Alt+C. Tekan <b>Backspace</b> pada kolom input untuk menghapus.</div>
+  </div>
+
+  <div id="form-container"></div>
+  
+  <div class="footer">
+    <div id="status" style="display: none;">Template disimpan!</div>
+    <div id="error-status" style="display: none;">Error: Gagal menyimpan template.</div>
+    <button id="save-button">Simpan & Tutup</button>
+  </div>
+
+  <script>
+    // Context: UI logic for form generation and keystroke capturing formatted for Electron accelerators
+    const profileSelector = document.getElementById('profile-selector');
+    const formContainer = document.getElementById('form-container');
+    const saveButton = document.getElementById('save-button');
+    const statusEl = document.getElementById('status');
+    const errorStatusEl = document.getElementById('error-status');
+    
+    let currentTemplateData = {};
+    let activeProfile = '';
+
+    const FRIENDLY_LABELS = {
+      "newtpalashak": "Tipe Alas Hak",
+      "Nomor": "Nomor Surat / Alas Hak",
+      "Pembuat": "Pembuat / Dibuat Oleh",
+      "tglalashak": "Tanggal Alas Hak",
+      "idTipeSKBaru": "Tipe Surat Keputusan (SK)",
+      "idKantorSKBaru": "Kantor Pertanahan",
+      "idTipehakSKBaru": "Tipe Hak Baru",
+      "bukutanahhat.seri": "Seri Buku Tanah",
+      "pendaftaranpertama.nomorpermohonan": "Nomor Permohonan",
+      "pendaftaranpertama.tahunpermohonan": "Tahun Permohonan",
+      "pendaftaranpertama.tanggalpermohonan": "Tanggal Permohonan",
+      "daftarisianbukutanah.di307": "Nomor DI 307",
+      "daftarisianbukutanah.tahun307": "Tahun DI 307",
+      "daftarisianbukutanah.tanggal307": "Tanggal DI 307",
+      "daftarisianbukutanah.di208": "Nomor DI 208",
+      "daftarisianbukutanah.tahun208": "Tahun DI 208",
+      "daftarisianbukutanah.tanggal208": "Tanggal DI 208",
+      "lstasalhak": "Asal Hak",
+      "daftarisianbukutanah.di202": "Nomor DI 202",
+      "daftarisianbukutanah.tahun202": "Tahun DI 202",
+      "daftarisianbukutanah.tanggal202": "Tanggal DI 202",
+      "suratkeputusan.nomorsk": "Nomor Surat Keputusan",
+      "suratkeputusan.tglsk": "Tanggal Surat Keputusan",
+      "bukutanahhat.penunjuk": "Penunjuk Buku Tanah",
+      "TanggalPembukuan": "Tanggal Pembukuan",
+      "AtasNamaPembukuan": "Atas Nama Pembukuan",
+      "AnPembukuan": "An. Pembukuan",
+      "PejabatPembukuan": "Pejabat Pembukuan",
+      "PegawaiPembukuan": "Pegawai Pembukuan",
+      "TanggalPenerbitan": "Tanggal Penerbitan",
+      "AtasNamaPenerbitan": "Atas Nama Penerbitan",
+      "AnPenerbitan": "An. Penerbitan",
+      "PejabatPenerbitan": "Pejabat Penerbitan",
+      "PegawaiPenerbitan": "Pegawai Penerbitan",
+      "Seri": "Seri",
+      "TanggalPenomoran": "Tanggal Penomoran",
+      "NomorDI302": "Nomor DI 302",
+      "TahunDI302": "Tahun DI 302",
+      "TanggalDI302": "Tanggal DI 302",
+      "NomorDI303": "Nomor DI 303",
+      "TahunDI303": "Tahun DI 303",
+      "TanggalDI303": "Tanggal DI 303",
+      "NomorDI307": "Nomor DI 307 (Su)",
+      "TahunDI307": "Tahun DI 307 (Su)",
+      "TanggalDI307": "Tanggal DI 307 (Su)",
+      "KeadaanTanah": "Keadaan Tanah",
+      "TandaBatas": "Tanda Batas",
+      "Penunjukan": "Penunjukan",
+      "HalLain": "Hal Lain / Keterangan",
+      "TipeBuktiId": "Tipe Bukti Identitas",
+      "WargaNegara": "Kewarganegaraan",
+      "JenisKelamin": "Jenis Kelamin",
+      "TipePekerjaanId": "Tipe Pekerjaan",
+      "NomorIdentitas": "Nomor Identitas (NIK)",
+      "NomorKK": "Nomor Kartu Keluarga (KK)",
+      "GelarDepan": "Gelar Depan",
+      "Nama": "Nama Lengkap",
+      "GelarBelakang": "Gelar Belakang",
+      "TempatLahir": "Tempat Lahir",
+      "TanggalLahir": "Tanggal Lahir",
+      "IbuKandung": "Nama Ibu Kandung",
+      "Kota": "Kota / Kabupaten",
+      "Alamat": "Alamat Lengkap",
+      "TipePenomoran": "Tipe Penomoran Surat Ukur"
+    };
+
+    const SELECT_OPTIONS = {
+      "idTipeSKBaru": [
+        { value: "SK1", label: "Surat Keputusan Pengakuan Hak" },
+        { value: "SK2", label: "Surat Keputusan Pemberian Hak" },
+        { value: "SK3", label: "Surat Keputusan Perubahan Hak" },
+        { value: "SK4", label: "Surat Keputusan Hak Diatas Hak" },
+        { value: "SK5", label: "Surat Keputusan Perpanjangan" },
+        { value: "SK6", label: "Surat Keputusan Pembaruan" },
+        { value: "SK7", label: "Surat Keputusan Penghapusan Hak" },
+        { value: "SK9", label: "Surat Keputusan Konsolidasi" },
+        { value: "SK10", label: "Surat Keputusan Ganti Nama" },
+        { value: "SK11", label: "Surat Keputusan Konfirmasi" },
+        { value: "SK8", label: "Surat Keputusan Redistribusi" },
+        { value: "DI310", label: "Daftar isian yang mencatat Pemberian Hak" },
+        { value: "SKLAIN", label: "Surat Keputusan Pencatatan Lain" }
+      ],
+      "idKantorSKBaru": [
+        { value: "", label: "-- Pilih Manual di Halaman BPN (Kosongkan) --" },
+        { value: "KANTAH", label: "Kantor Pertanahan (Kabupaten/Kota Pengguna)" },
+        { value: "KANWIL", label: "Kantor Wilayah (Provinsi Pengguna)" },
+        { value: "PUSAT", label: "Kantor Badan Pertanahan Nasional (Pusat)" }
+      ],
+      "idTipehakSKBaru": [
+        { value: "1", label: "Hak Milik" },
+        { value: "2", label: "Hak Guna Usaha" },
+        { value: "3", label: "Hak Guna Bangunan" },
+        { value: "4", label: "Hak Pakai" },
+        { value: "5", label: "Hak Pengelolaan" },
+        { value: "8", label: "Hak Wakaf" }
+      ],
+      "lstasalhak": [
+        { value: "Konversi", label: "Konversi" },
+        { value: "Pengakuan Hak", label: "Pengakuan Hak" },
+        { value: "Pemberian Hak", label: "Pemberian Hak" },
+        { value: "Pemecahan", label: "Pemecahan" },
+        { value: "Penggabungan", label: "Penggabungan" },
+        { value: "Pemisahan", label: "Pemisahan" },
+        { value: "Perubahan Hak", label: "Perubahan Hak" },
+        { value: "Pembaruan Hak", label: "Pembaruan Hak" },
+        { value: "Wakaf", label: "Wakaf" },
+        { value: "Pemberian Hak Diatas Hak", label: "Pemberian Hak Diatas Hak" },
+        { value: "Pendaftaran Hak Diatas Hak", label: "Pendaftaran Hak Diatas Hak" },
+        { value: "Ganti Desa", label: "Ganti Desa" },
+        { value: "Penggantian Sertipikat", label: "Penggantian Sertipikat" }
+      ],
+      "asalhak": [
+        { value: "Konversi", label: "Konversi" },
+        { value: "Pengakuan Hak", label: "Pengakuan Hak" },
+        { value: "Pemberian Hak", label: "Pemberian Hak" },
+        { value: "Pemecahan", label: "Pemecahan" },
+        { value: "Penggabungan", label: "Penggabungan" },
+        { value: "Pemisahan", label: "Pemisahan" },
+        { value: "Perubahan Hak", label: "Perubahan Hak" },
+        { value: "Pembaruan Hak", label: "Pembaruan Hak" },
+        { value: "Wakaf", label: "Wakaf" },
+        { value: "Pemberian Hak Diatas Hak", label: "Pemberian Hak Diatas Hak" },
+        { value: "Pendaftaran Hak Diatas Hak", label: "Pendaftaran Hak Diatas Hak" },
+        { value: "Ganti Desa", label: "Ganti Desa" },
+        { value: "Penggantian Sertipikat", label: "Penggantian Sertipikat" }
+      ],
+      "newtpalashak": [
+        { value: "Letter C", label: "Letter C" },
+        { value: "Girik", label: "Girik" },
+        { value: "Verponding Indonesia", label: "Verponding Indonesia" },
+        { value: "Eigendom", label: "Eigendom" },
+        { value: "Groose Akta", label: "Groose Akta" },
+        { value: "Grand Sultan", label: "Grand Sultan" },
+        { value: "Tanah Yasan", label: "Tanah Yasan" },
+        { value: "Kekitir", label: "Kekitir" },
+        { value: "Pipil", label: "Pipil" },
+        { value: "Gogol", label: "Gogol" },
+        { value: "Petuk", label: "Petuk" },
+        { value: "Surat Pernyataan Penguasaan Fisik", label: "Surat Pernyataan Penguasaan Fisik" },
+        { value: "Surat Perjanjian", label: "Surat Perjanjian" },
+        { value: "Surat Keterangan Melepaskan Hak Atas Tanah", label: "Surat Keterangan Melepaskan Hak Atas Tanah" }
+      ],
+      "TipePenomoran": [
+        { value: "0", label: "Nomor dan Tahun saja" },
+        { value: "1", label: "Dengan Kode Wilayah" },
+        { value: "2", label: "Dengan Nama Wilayah" }
+      ]
+    };
+
+    // --- KEYSTROKE CATCHER LOGIC (ELECTRON ACCELERATOR MODE) ---
+    function setupHotkeyRecorder(inputEl, onRecord, onClear) {
+        inputEl.addEventListener('keydown', (e) => {
+            e.preventDefault(); 
+            
+            if (e.key === 'Backspace' || e.key === 'Delete') {
+                inputEl.value = '';
+                onClear();
+                showStatus('');
+                return;
+            }
+
+            // Ignore standalone modifier keys
+            if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return;
+
+            let keys = [];
+            if (e.ctrlKey || e.metaKey) keys.push('CommandOrControl');
+            if (e.altKey) keys.push('Alt');
+            if (e.shiftKey) keys.push('Shift');
+
+            let mainKey = '';
+            
+            // Convert Numpad keys to match Electron's specific accelerator formatting (e.g. numdiv, nummult)
+            if (e.code.startsWith('Numpad')) {
+                const numMap = {
+                    'NumpadDivide': 'numdiv',
+                    'NumpadMultiply': 'nummult',
+                    'NumpadAdd': 'numadd',
+                    'NumpadSubtract': 'numsub',
+                    'NumpadDecimal': 'numdec'
+                };
+                if (numMap[e.code]) {
+                    mainKey = numMap[e.code];
+                } else {
+                    mainKey = 'num' + e.key; // Handles num0 - num9
+                }
+            } else {
+                mainKey = e.key;
+                if (mainKey === ' ') mainKey = 'Space';
+                else if (mainKey === '+') mainKey = 'Plus';
+                else if (mainKey.length === 1) mainKey = mainKey.toUpperCase();
+                else if (mainKey.startsWith('Arrow')) mainKey = mainKey.replace('Arrow', '');
+            }
+
+            keys.push(mainKey);
+            const finalHotkey = keys.join('+');
+            
+            inputEl.value = finalHotkey;
+            onRecord(finalHotkey);
+            showStatus('');
+        });
+    }
+
+    function renderHotkeysList() {
+      const listContainer = document.getElementById('hotkeys-list');
+      listContainer.innerHTML = '';
+
+      // 1. Render hotkeys for each profile (except sso_login)
+      Object.keys(currentTemplateData.profiles).forEach(profileName => {
+        if (profileName === 'sso_login') return;
+
+        const profileData = currentTemplateData.profiles[profileName];
+        
+        const row = document.createElement('div');
+        row.style.display = 'flex';
+        row.style.flexDirection = 'column';
+
+        const label = document.createElement('label');
+        label.style.fontWeight = '500';
+        label.style.marginBottom = '6px';
+        label.style.textTransform = 'capitalize';
+        label.textContent = `Hotkey: ${profileName.replace('_', ' ')}`;
+
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.value = profileData['_hotkey'] || '';
+        input.placeholder = 'Klik & tekan tombol...';
+        input.readOnly = true;
+        input.style.padding = '8px 10px';
+        input.style.border = '1px solid #ccc';
+        input.style.borderRadius = '4px';
+        input.style.fontFamily = 'monospace';
+        input.style.fontWeight = 'bold';
+        input.style.color = '#007bff';
+        input.style.backgroundColor = '#f8f9fa';
+        input.style.textAlign = 'center';
+        input.style.cursor = 'pointer';
+
+        setupHotkeyRecorder(
+            input,
+            (newHotkey) => { profileData['_hotkey'] = newHotkey; },
+            () => { profileData['_hotkey'] = ''; }
+        );
+
+        row.appendChild(label);
+        row.appendChild(input);
+        listContainer.appendChild(row);
+      });
+
+      // 2. Render hotkey for Search Tab Navigation
+      const row = document.createElement('div');
+      row.style.display = 'flex';
+      row.style.flexDirection = 'column';
+
+      const label = document.createElement('label');
+      label.style.fontWeight = '500';
+      label.style.marginBottom = '6px';
+      label.textContent = 'Hotkey: Navigasi Tab Pencarian';
+
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.value = currentTemplateData._tabSearchHotkey || '';
+      input.placeholder = 'Klik & tekan tombol...';
+      input.readOnly = true;
+      input.style.padding = '8px 10px';
+      input.style.border = '1px solid #ccc';
+      input.style.borderRadius = '4px';
+      input.style.fontFamily = 'monospace';
+      input.style.fontWeight = 'bold';
+      input.style.color = '#dc3545'; // different color for special hotkey
+      input.style.backgroundColor = '#f8f9fa';
+      input.style.textAlign = 'center';
+      input.style.cursor = 'pointer';
+
+      setupHotkeyRecorder(
+          input,
+          (newHotkey) => { currentTemplateData._tabSearchHotkey = newHotkey; },
+          () => { currentTemplateData._tabSearchHotkey = ''; }
+      );
+
+      row.appendChild(label);
+      row.appendChild(input);
+      listContainer.appendChild(row);
+
+      // 3. Render hotkey for Duplicate DI Deletion
+      const rowDeleteDI = document.createElement('div');
+      rowDeleteDI.style.display = 'flex';
+      rowDeleteDI.style.flexDirection = 'column';
+
+      const labelDeleteDI = document.createElement('label');
+      labelDeleteDI.style.fontWeight = '500';
+      labelDeleteDI.style.marginBottom = '6px';
+      labelDeleteDI.textContent = 'Hotkey: Hapus DI Ganda';
+
+      const inputDeleteDI = document.createElement('input');
+      inputDeleteDI.type = 'text';
+      inputDeleteDI.value = currentTemplateData._tabDeleteDuplicateDIHotkey || '';
+      inputDeleteDI.placeholder = 'Klik & tekan tombol...';
+      inputDeleteDI.readOnly = true;
+      inputDeleteDI.style.padding = '8px 10px';
+      inputDeleteDI.style.border = '1px solid #ccc';
+      inputDeleteDI.style.borderRadius = '4px';
+      inputDeleteDI.style.fontFamily = 'monospace';
+      inputDeleteDI.style.fontWeight = 'bold';
+      inputDeleteDI.style.color = '#28a745'; // green color
+      inputDeleteDI.style.backgroundColor = '#f8f9fa';
+      inputDeleteDI.style.textAlign = 'center';
+      inputDeleteDI.style.cursor = 'pointer';
+
+      setupHotkeyRecorder(
+          inputDeleteDI,
+          (newHotkey) => { currentTemplateData._tabDeleteDuplicateDIHotkey = newHotkey; },
+          () => { currentTemplateData._tabDeleteDuplicateDIHotkey = ''; }
+      );
+
+      rowDeleteDI.appendChild(labelDeleteDI);
+      rowDeleteDI.appendChild(inputDeleteDI);
+      listContainer.appendChild(rowDeleteDI);
+
+      // 4. Render hotkey for Next Tab Navigation
+      const rowNextTab = document.createElement('div');
+      rowNextTab.style.display = 'flex';
+      rowNextTab.style.flexDirection = 'column';
+
+      const labelNextTab = document.createElement('label');
+      labelNextTab.style.fontWeight = '500';
+      labelNextTab.style.marginBottom = '6px';
+      labelNextTab.textContent = 'Hotkey: Tab Selanjutnya';
+
+      const inputNextTab = document.createElement('input');
+      inputNextTab.type = 'text';
+      inputNextTab.value = currentTemplateData._tabNextHotkey || 'Ctrl+Tab';
+      inputNextTab.placeholder = 'Klik & tekan tombol...';
+      inputNextTab.readOnly = true;
+      inputNextTab.style.padding = '8px 10px';
+      inputNextTab.style.border = '1px solid #ccc';
+      inputNextTab.style.borderRadius = '4px';
+      inputNextTab.style.fontFamily = 'monospace';
+      inputNextTab.style.fontWeight = 'bold';
+      inputNextTab.style.color = '#17a2b8'; // cyan color
+      inputNextTab.style.backgroundColor = '#f8f9fa';
+      inputNextTab.style.textAlign = 'center';
+      inputNextTab.style.cursor = 'pointer';
+
+      setupHotkeyRecorder(
+          inputNextTab,
+          (newHotkey) => { currentTemplateData._tabNextHotkey = newHotkey; },
+          () => { currentTemplateData._tabNextHotkey = ''; }
+      );
+
+      rowNextTab.appendChild(labelNextTab);
+      rowNextTab.appendChild(inputNextTab);
+      listContainer.appendChild(rowNextTab);
+
+      // 5. Render hotkey for Previous Tab Navigation
+      const rowPrevTab = document.createElement('div');
+      rowPrevTab.style.display = 'flex';
+      rowPrevTab.style.flexDirection = 'column';
+
+      const labelPrevTab = document.createElement('label');
+      labelPrevTab.style.fontWeight = '500';
+      labelPrevTab.style.marginBottom = '6px';
+      labelPrevTab.textContent = 'Hotkey: Tab Sebelumnya';
+
+      const inputPrevTab = document.createElement('input');
+      inputPrevTab.type = 'text';
+      inputPrevTab.value = currentTemplateData._tabPrevHotkey || 'Ctrl+Shift+Tab';
+      inputPrevTab.placeholder = 'Klik & tekan tombol...';
+      inputPrevTab.readOnly = true;
+      inputPrevTab.style.padding = '8px 10px';
+      inputPrevTab.style.border = '1px solid #ccc';
+      inputPrevTab.style.borderRadius = '4px';
+      inputPrevTab.style.fontFamily = 'monospace';
+      inputPrevTab.style.fontWeight = 'bold';
+      inputPrevTab.style.color = '#fd7e14'; // orange color
+      inputPrevTab.style.backgroundColor = '#f8f9fa';
+      inputPrevTab.style.textAlign = 'center';
+      inputPrevTab.style.cursor = 'pointer';
+
+      setupHotkeyRecorder(
+          inputPrevTab,
+          (newHotkey) => { currentTemplateData._tabPrevHotkey = newHotkey; },
+          () => { currentTemplateData._tabPrevHotkey = ''; }
+      );
+
+      rowPrevTab.appendChild(labelPrevTab);
+      rowPrevTab.appendChild(inputPrevTab);
+      listContainer.appendChild(rowPrevTab);
+    }
+    // -------------------------------------------------------------
+
+    function createFormRow(key, fieldData) {
+      const row = document.createElement('div');
+      row.className = 'form-row';
+
+      const label = document.createElement('label');
+      label.className = 'form-label';
+      label.textContent = FRIENDLY_LABELS[key] || key;
+      label.title = key; 
+
+      const inputContainer = document.createElement('div');
+      inputContainer.className = 'form-input-container';
+
+      let inputElement;
+      if (SELECT_OPTIONS[key]) {
+          if (SELECT_OPTIONS[key].length > 10) {
+              const wrapper = document.createElement('div');
+              wrapper.style.display = 'flex';
+              wrapper.style.flexDirection = 'column';
+              wrapper.style.width = '100%';
+
+              inputElement = document.createElement('input');
+              inputElement.type = 'text';
+              inputElement.setAttribute('list', `datalist-${key}`);
+              inputElement.value = fieldData.value || '';
+              inputElement.placeholder = 'Ketik untuk mencari / pilih...';
+              inputElement.className = 'form-input';
+              inputElement.dataset.key = key;
+
+              const datalist = document.createElement('datalist');
+              datalist.id = `datalist-${key}`;
+              SELECT_OPTIONS[key].forEach(opt => {
+                  const optionEl = document.createElement('option');
+                  optionEl.value = opt.value;
+                  optionEl.textContent = opt.label;
+                  datalist.appendChild(optionEl);
+              });
+
+              wrapper.appendChild(inputElement);
+              wrapper.appendChild(datalist);
+
+              const labelHelper = document.createElement('span');
+              labelHelper.style.fontSize = '12px';
+              labelHelper.style.color = '#28a745';
+              labelHelper.style.marginTop = '2px';
+              labelHelper.style.fontWeight = 'bold';
+
+              const updateHelper = (val) => {
+                  const found = SELECT_OPTIONS[key].find(o => o.value === val);
+                  labelHelper.textContent = found ? `Terpilih: ${found.label}` : (val ? 'Nilai Kustom / Tidak Ditemukan' : 'Belum dipilih');
+              };
+
+              updateHelper(fieldData.value || '');
+              wrapper.appendChild(labelHelper);
+
+              inputElement.addEventListener('input', (e) => {
+                  currentTemplateData.profiles[activeProfile][key].value = e.target.value;
+                  updateHelper(e.target.value);
+                  showStatus('');
+              });
+
+              inputContainer.appendChild(wrapper);
+          } else {
+              inputElement = document.createElement('select');
+              SELECT_OPTIONS[key].forEach(opt => {
+                  const optionEl = document.createElement('option');
+                  optionEl.value = opt.value;
+                  optionEl.textContent = opt.label;
+                  if (opt.value === (fieldData.value || '')) optionEl.selected = true;
+                  inputElement.appendChild(optionEl);
+              });
+              inputElement.className = 'form-input';
+              inputElement.dataset.key = key;
+
+              inputElement.addEventListener('change', (e) => {
+                  currentTemplateData.profiles[activeProfile][key].value = e.target.value;
+                  showStatus('');
+              });
+              inputContainer.appendChild(inputElement);
+          }
+      } else if (fieldData.inputType === 'textarea') {
+          inputElement = document.createElement('textarea');
+          inputElement.rows = 3; 
+          inputElement.value = fieldData.value || '';
+          inputElement.className = 'form-input';
+          inputElement.dataset.key = key;
+
+          inputElement.addEventListener('input', (e) => {
+              currentTemplateData.profiles[activeProfile][key].value = e.target.value;
+              showStatus('');
+          });
+          inputContainer.appendChild(inputElement);
+      } else {
+          inputElement = document.createElement('input');
+          inputElement.type = 'text';
+          inputElement.value = fieldData.value || '';
+          inputElement.className = 'form-input';
+          inputElement.dataset.key = key;
+
+          inputElement.addEventListener('input', (e) => {
+              currentTemplateData.profiles[activeProfile][key].value = e.target.value;
+              showStatus('');
+          });
+          inputContainer.appendChild(inputElement);
+      }
+
+      const toggleContainer = document.createElement('div');
+      toggleContainer.className = 'toggle-switch';
+
+      const switchLabel = document.createElement('label');
+      switchLabel.className = 'switch';
+
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = (fieldData.mode || 'save') === 'overwrite'; 
+      checkbox.dataset.key = key;
+
+      const slider = document.createElement('span');
+      slider.className = 'slider';
+
+      switchLabel.appendChild(checkbox);
+      switchLabel.appendChild(slider);
+
+      const modeText = document.createElement('span');
+      modeText.className = 'toggle-label';
+      modeText.textContent = checkbox.checked ? 'Mode: Overwrite (Timpa)' : 'Mode: Save (Hanya Isi Kosong)';
+
+      checkbox.addEventListener('change', (e) => {
+        const newMode = e.target.checked ? 'overwrite' : 'save';
+        currentTemplateData.profiles[activeProfile][key].mode = newMode;
+        modeText.textContent = newMode === 'overwrite' ? 'Mode: Overwrite (Timpa)' : 'Mode: Save (Hanya Isi Kosong)';
+        showStatus(''); 
+      });
+
+      toggleContainer.appendChild(switchLabel);
+      toggleContainer.appendChild(modeText);
+
+      inputContainer.appendChild(toggleContainer);
+      row.appendChild(label);
+      row.appendChild(inputContainer);
+
+      return row;
+    }
+
+    function renderProfileForm() {
+      formContainer.innerHTML = ''; 
+      const profileData = currentTemplateData.profiles[activeProfile];
+      if (!profileData) return;
+
+      const keys = Object.keys(profileData);
+      keys.forEach(key => {
+        if (key.startsWith('_')) return; // Ignore internal state keys like _hotkey and _activeProfile
+        
+        const fieldData = profileData[key];
+        if (typeof fieldData === 'object' && fieldData !== null && 'value' in fieldData) {
+            const row = createFormRow(key, fieldData);
+            formContainer.appendChild(row);
+        } else {
+             const migratedField = { value: fieldData, mode: 'save' }; 
+             currentTemplateData.profiles[activeProfile][key] = migratedField; 
+             const row = createFormRow(key, migratedField);
+             formContainer.appendChild(row);
+        }
+      });
+    }
+
+    function showStatus(message, isError = false) {
+        statusEl.textContent = !isError ? message : '';
+        errorStatusEl.textContent = isError ? message : '';
+        statusEl.style.display = !isError && message ? 'block' : 'none';
+        errorStatusEl.style.display = isError && message ? 'block' : 'none';
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      try {
+        const templateJson = await window.editorBridge.getTemplateData();
+        currentTemplateData = JSON.parse(templateJson);
+        activeProfile = currentTemplateData._activeProfile;
+
+        Object.keys(currentTemplateData.profiles).forEach(profileName => {
+          const option = document.createElement('option');
+          option.value = profileName;
+          option.textContent = profileName;
+          if (profileName === activeProfile) option.selected = true;
+          profileSelector.appendChild(option);
+        });
+        
+        renderProfileForm();
+        renderHotkeysList();
+      } catch (error) {
+        showStatus("Error: Gagal memuat template.", true);
+      }
+    });
+
+    profileSelector.addEventListener('change', (e) => {
+      activeProfile = e.target.value;
+      currentTemplateData._activeProfile = activeProfile;
+      renderProfileForm();
+      showStatus(''); 
+    });
+
+    saveButton.addEventListener('click', async () => {
+        showStatus('Menyimpan...', false);
+        try {
+            currentTemplateData._activeProfile = activeProfile;
+            const updatedTemplateJson = JSON.stringify(currentTemplateData, null, 2);
+            await window.editorBridge.saveTemplateData(updatedTemplateJson);
+        } catch (error) {
+            showStatus(`Error: Gagal menyimpan template (${error.message}).`, true);
+        }
+    });
+  </script>
+</body>
+</html>

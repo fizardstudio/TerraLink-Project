@@ -1,0 +1,39 @@
+# Dependency directories
+node_modules/
+
+# Build outputs
+dist/
+
+# Local configuration/secrets
+.temp-data/
+*.key
+*.enc
+.env
+.env.*
+
+# Logs
+*.log
+logs/
+
+# Scratch & Private tools
+scratch/
+private/
+
+# Operating System files
+.DS_Store
+Thumbs.db
+
+# Build and Update Testing
+testing-v2.0.2/
+update-v*.zip
+*.zip
+update.json
+
+# --- Terralink Companion (Android) Ignored files ---
+terralink-companion/.gradle/
+terralink-companion/local.properties
+terralink-companion/app/build/
+terralink-companion/build/
+terralink-companion/.idea/
+terralink-companion/*.apk
+terralink-companion/.cxx/

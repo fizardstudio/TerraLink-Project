@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg_dark"
+    tools:context=".ScannerActivity">
+
+    <!-- Top Half: Camera Preview for OCR scanning -->
+    <androidx.camera.view.PreviewView
+        android:id="@+id/scannerPreviewView"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toTopOf="@+id/guideline" />
+
+    <!-- Scanner overlay box for target OCR area -->
+    <View
+        android:id="@+id/ocrTargetOverlay"
+        android:layout_width="0dp"
+        android:layout_height="120dp"
+        android:layout_marginHorizontal="32dp"
+        android:background="@drawable/qr_target_frame"
+        app:layout_constraintTop_toTopOf="@+id/scannerPreviewView"
+        app:layout_constraintBottom_toBottomOf="@+id/scannerPreviewView"
+        app:layout_constraintLeft_toLeftOf="parent"
+        app:layout_constraintRight_toRightOf="parent" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Posisikan teks dokumen di dalam kotak biru"
+        android:textColor="@color/accent_blue"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:layout_marginBottom="6dp"
+        app:layout_constraintBottom_toTopOf="@+id/ocrTargetOverlay"
+        app:layout_constraintLeft_toLeftOf="parent"
+        app:layout_constraintRight_toRightOf="parent" />
+
+    <Button
+        android:id="@+id/btnCaptureOcr"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Pindai Teks"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        app:backgroundTint="@color/accent_blue"
+        android:textColor="@color/bg_dark"
+        android:layout_marginTop="8dp"
+        app:layout_constraintTop_toBottomOf="@+id/ocrTargetOverlay"
+        app:layout_constraintLeft_toLeftOf="parent"
+        app:layout_constraintRight_toRightOf="parent" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/guideline"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.45" />
+
+    <!-- Bottom Half: Document Type Selector & Fields verification -->
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:background="@color/card_dark"
+        android:padding="16dp"
+        app:layout_constraintTop_toBottomOf="@+id/guideline"
+        app:layout_constraintBottom_toBottomOf="parent">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <!-- Title & Dropdown -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Hasil Pindaian &amp; Konfirmasi"
+                android:textColor="@color/text_light"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:layout_marginBottom="8dp" />
+
+            <Spinner
+                android:id="@+id/spinnerDocType"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:background="@drawable/edittext_border"
+                android:padding="8dp"
+                android:layout_marginBottom="16dp" />
+
+            <!-- Editable fields list based on detected layout -->
+            <LinearLayout
+                android:id="@+id/fieldsContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:layout_marginBottom="16dp">
+                <!-- Dynamically generated EditText forms will go here -->
+            </LinearLayout>
+
+            <!-- Buttons -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnCancelScanner"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_weight="1"
+                    android:text="Kembali"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="#2a4a6a"
+                    android:textColor="@color/text_light"
+                    android:layout_marginEnd="6dp" />
+
+                <Button
+                    android:id="@+id/btnSendDesktop"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_weight="1"
+                    android:text="Kirim ke Desktop"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="#2b7a43"
+                    android:textColor="@color/white"
+                    android:layout_marginStart="6dp" />
+            </LinearLayout>
+
+        </LinearLayout>
+    </ScrollView>
+
+</androidx.constraintlayout.widget.ConstraintLayout>
