@@ -88,12 +88,8 @@ public class MainActivity extends AppCompatActivity implements WebSocketManager.
         });
 
         btnScanDoc.setOnClickListener(v -> {
-            if (WebSocketManager.getInstance().isConnected()) {
-                Intent intent = new Intent(this, ScannerActivity.class);
-                startActivity(intent);
-            } else {
-                Toast.makeText(this, "HP belum terhubung ke desktop!", Toast.LENGTH_SHORT).show();
-            }
+            Intent intent = new Intent(this, ScannerActivity.class);
+            startActivity(intent);
         });
 
         // Request camera permission
@@ -230,8 +226,6 @@ public class MainActivity extends AppCompatActivity implements WebSocketManager.
             statusText.setTextColor(connected ? 0xFF4cd964 : 0xFFff6b8b);
             statusText.setBackgroundColor(connected ? 0x1a4cd964 : 0x1aff6b8b);
             
-            btnScanDoc.setEnabled(connected);
-            
             if (connected) {
                 Toast.makeText(this, "Sukses terhubung ke Terralink Desktop!", Toast.LENGTH_SHORT).show();
             } else {
@@ -246,7 +240,6 @@ public class MainActivity extends AppCompatActivity implements WebSocketManager.
             statusText.setText("Error");
             statusText.setTextColor(0xFFff6b8b);
             statusText.setBackgroundColor(0x1aff6b8b);
-            btnScanDoc.setEnabled(false);
             isQrScanningActive = true; // Reactivate
             Toast.makeText(this, "Gagal terhubung: " + ex.getMessage(), Toast.LENGTH_LONG).show();
         });

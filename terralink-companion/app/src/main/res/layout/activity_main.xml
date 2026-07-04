@@ -169,7 +169,7 @@
                     android:text="Mulai Scan Dokumen"
                     android:textSize="13sp"
                     android:textStyle="bold"
-                    android:enabled="false"
+                    android:enabled="true"
                     app:backgroundTint="#2b7a43"
                     android:textColor="@color/white"
                     android:layout_marginStart="6dp" />
