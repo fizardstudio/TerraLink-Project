@@ -11,34 +11,33 @@ public class OcrParser {
     public static JSONObject parseText(String rawText, String docType) {
         JSONObject result = new JSONObject();
         try {
-            // Clean up text a bit (normalize spaces)
+            // Clean up text a bit (normalize spaces and newlines)
             String cleanText = rawText.replace("\r", "\n").replaceAll("[ ]+", " ");
             Log.d(TAG, "Parsing document [" + docType + "] raw text:\n" + cleanText);
 
             if ("dokumen_hak".equals(docType)) {
-                // Buku Tanah Parsing
+                // Buku Tanah Parsing Heuristics based on real BPN samples
                 
-                // 1. Serial Number (e.g. "Seri A 1234567" or "A1234567")
-                Pattern seriPattern = Pattern.compile("Seri\\s*([A-Z])\\s*(\\d{5,7})|([A-Z])\\s*(\\d{6,7})", Pattern.CASE_INSENSITIVE);
+                // 1. Serial Number (e.g. "Seri AP 924174", "Seri A 1234567" or vertical "AP 924174")
+                Pattern seriPattern = Pattern.compile("(?:Seri|SERI)?\\s*([A-Z]{1,2})\\s*(\\d{5,7})", Pattern.CASE_INSENSITIVE);
                 Matcher mSeri = seriPattern.matcher(cleanText);
                 if (mSeri.find()) {
-                    String letter = mSeri.group(1) != null ? mSeri.group(1) : mSeri.group(3);
-                    String number = mSeri.group(2) != null ? mSeri.group(2) : mSeri.group(4);
-                    result.put("seri", letter.toUpperCase() + " " + number);
+                    result.put("seri", mSeri.group(1).toUpperCase() + " " + mSeri.group(2));
                 }
 
-                // 2. DI 307 (e.g. "DI 307 / 123 / 2026" or "DI.307 : 123/2026")
-                Pattern di307Pattern = Pattern.compile("307\\s*[:/\\.\\-]?\\s*(\\d+)\\s*(?:/\\s*)?(\\d{4})?", Pattern.CASE_INSENSITIVE);
+                // 2. DI 307 (e.g. "DAFTAR ISIAN 307 No. 490 /SIS /19 99")
+                Pattern di307Pattern = Pattern.compile("307\\s*(?:No|No\\.?|Nomor)?\\s*[:/\\.\\-]?\\s*(\\d+)(?:\\s*/\\s*SIS)?(?:\\s*/\\s*(?:19|20)?(\\d{2}))?", Pattern.CASE_INSENSITIVE);
                 Matcher m307 = di307Pattern.matcher(cleanText);
                 if (m307.find()) {
                     result.put("di307", m307.group(1));
                     if (m307.group(2) != null) {
-                        result.put("tahun307", m307.group(2));
+                        String yr = m307.group(2);
+                        result.put("tahun307", yr.length() == 2 ? "19" + yr : yr);
                     }
                 }
 
-                // 3. DI 208 (e.g. "DI 208 / 1234 / 2026")
-                Pattern di208Pattern = Pattern.compile("208\\s*[:/\\.\\-]?\\s*(\\d+)\\s*(?:/\\s*)?(\\d{4})?", Pattern.CASE_INSENSITIVE);
+                // 3. DI 208 (e.g. "DAFTAR ISIAN 208 No. 490")
+                Pattern di208Pattern = Pattern.compile("208\\s*(?:No|No\\.?|Nomor)?\\s*[:/\\.\\-]?\\s*(\\d+)(?:\\s*/\\s*(?:19|20)?(\\d{2,4}))?", Pattern.CASE_INSENSITIVE);
                 Matcher m208 = di208Pattern.matcher(cleanText);
                 if (m208.find()) {
                     result.put("di208", m208.group(1));
@@ -47,60 +46,80 @@ public class OcrParser {
                     }
                 }
 
-                // 4. DI 202 (e.g. "DI 202 / 12 / 2026")
-                Pattern di202Pattern = Pattern.compile("202\\s*[:/\\.\\-]?\\s*(\\d+)\\s*(?:/\\s*)?(\\d{4})?", Pattern.CASE_INSENSITIVE);
+                // 4. DI 202 (e.g. "Daftar Isian 202 Tgl. 08-12-1999 No. BA/63/PAP/1999")
+                Pattern di202Pattern = Pattern.compile("202\\s*(?:No|No\\.?|Nomor)?\\s*[:/\\.\\-]?\\s*([^\\n]+)", Pattern.CASE_INSENSITIVE);
                 Matcher m202 = di202Pattern.matcher(cleanText);
                 if (m202.find()) {
-                    result.put("di202", m202.group(1));
-                    if (m202.group(2) != null) {
-                        result.put("tahun202", m202.group(2));
+                    result.put("di202", m202.group(1).trim());
+                }
+
+                // 5. NIB (e.g. "NIB : 11.10.04.12.00920" or "NIB 11100412.00920")
+                Pattern nibPattern = Pattern.compile("(?:NIB)?\\s*[:\\-]?\\s*(\\d{2})\\.?(\\d{2})\\.?(\\d{2})\\.?(\\d{2})\\.?(\\d{5})", Pattern.CASE_INSENSITIVE);
+                Matcher mNib = nibPattern.matcher(cleanText);
+                if (mNib.find()) {
+                    String nib = mNib.group(1) + "." + mNib.group(2) + "." + mNib.group(3) + "." + mNib.group(4) + "." + mNib.group(5);
+                    result.put("nib", nib);
+                } else {
+                    Pattern altNib = Pattern.compile("(?:NIB)?\\s*[:\\-]?\\s*(\\d{8})\\.?(\\d{5})", Pattern.CASE_INSENSITIVE);
+                    Matcher mAltNib = altNib.matcher(cleanText);
+                    if (mAltNib.find()) {
+                        String rawNib = mAltNib.group(1) + mAltNib.group(2);
+                        String formatted = rawNib.substring(0,2) + "." + rawNib.substring(2,4) + "." + rawNib.substring(4,6) + "." + rawNib.substring(6,8) + "." + rawNib.substring(8);
+                        result.put("nib", formatted);
                     }
                 }
 
-                // 5. SK (Surat Keputusan) (e.g. "SK. 12/KANTAH/2026" or "SK-12/2026")
-                Pattern skPattern = Pattern.compile("SK\\s*[:/\\.\\-]?\\s*([^\\n]+)", Pattern.CASE_INSENSITIVE);
-                Matcher mSk = skPattern.matcher(cleanText);
-                if (mSk.find()) {
-                    result.put("nomorSk", mSk.group(1).trim());
-                }
-
-                // 6. Luas (Area)
-                Pattern luasPattern = Pattern.compile("luas\\s*[:\\-]?\\s*(\\d+)\\s*(?:m2|M2|meter|sqm)?", Pattern.CASE_INSENSITIVE);
+                // 6. Luas (e.g. "Luas. 530 m2" or "Luas 530 m2 (lima ratus...")
+                Pattern luasPattern = Pattern.compile("luas\\s*[:\\-]?\\s*(\\d+)\\s*(?:m2|M2|meter)?", Pattern.CASE_INSENSITIVE);
                 Matcher mLuas = luasPattern.matcher(cleanText);
                 if (mLuas.find()) {
                     result.put("luas", mLuas.group(1));
                 }
 
-                // 7. Pemilik (heuristics for name after "Nama" or "Atas Nama")
-                Pattern pemilikPattern = Pattern.compile("(?:Nama|Atas\\s*Nama|milik)\\s*[:\\-]?\\s*([^\\n\\(\\d]+)", Pattern.CASE_INSENSITIVE);
+                // 7. Pemilik (e.g. "NAMA PEMEGANG HAK Pardjiyem" or "Nama yang berhak MOCH FARCHAN SH")
+                Pattern pemilikPattern = Pattern.compile("(?:NAMA PEMEGANG HAK|Nama yang berhak|milik)\\s*[:\\-]?\\s*([^\\n\\(\\d]+)", Pattern.CASE_INSENSITIVE);
                 Matcher mPemilik = pemilikPattern.matcher(cleanText);
                 if (mPemilik.find()) {
                     result.put("pemilik", mPemilik.group(1).trim().toUpperCase());
                 }
 
-            } else if ("dokumen_pengukuran".equals(docType)) {
-                // Surat Ukur / Dokumen Pengukuran Parsing
+                // 8. SK
+                Pattern skPattern = Pattern.compile("(?:SK|Surat Keputusan)\\s*(?:Ketua)?\\s*(?:Panitia)?\\s*(?:Ajudikasi)?\\s*[:/\\.\\-]?\\s*([^\\n]+)", Pattern.CASE_INSENSITIVE);
+                Matcher mSk = skPattern.matcher(cleanText);
+                if (mSk.find()) {
+                    result.put("nomorSk", mSk.group(1).trim());
+                }
 
-                // 1. NIB (e.g. "12.03.05.01.00245" or "NIB 1203050100245")
-                Pattern nibPattern = Pattern.compile("(?:NIB)?\\s*(\\d{2})\\.?(\\d{2})\\.?(\\d{2})\\.?(\\d{2})\\.?(\\d{5})");
+            } else if ("dokumen_pengukuran".equals(docType)) {
+                // Surat Ukur / Dokumen Pengukuran Parsing Heuristics based on real BPN samples
+
+                // 1. Surat Ukur Number (Nomor SU maps to di302 and tahun302!)
+                // E.g. "SURAT UKUR Nomor: 0545/DEPOK/1999"
+                Pattern suNumPattern = Pattern.compile("SURAT\\s*UKUR\\s*(?:Nomor|No\\.?)\\s*[:/\\.\\-]?\\s*(\\d+)\\s*/\\s*([^/\\n]+)\\s*/\\s*(\\d{4})", Pattern.CASE_INSENSITIVE);
+                Matcher mSu = suNumPattern.matcher(cleanText);
+                if (mSu.find()) {
+                    result.put("di302", mSu.group(1));
+                    result.put("tahun302", mSu.group(3));
+                }
+
+                // 2. NIB (e.g. "NIB: 11100412.00920" or "NIB : 11.10.04.12.00920")
+                Pattern nibPattern = Pattern.compile("(?:NIB)?\\s*[:\\-]?\\s*(\\d{2})\\.?(\\d{2})\\.?(\\d{2})\\.?(\\d{2})\\.?(\\d{5})", Pattern.CASE_INSENSITIVE);
                 Matcher mNib = nibPattern.matcher(cleanText);
                 if (mNib.find()) {
                     String nib = mNib.group(1) + "." + mNib.group(2) + "." + mNib.group(3) + "." + mNib.group(4) + "." + mNib.group(5);
                     result.put("nib", nib);
-                }
-
-                // 2. DI 302
-                Pattern di302Pattern = Pattern.compile("302\\s*[:/\\.\\-]?\\s*(\\d+)\\s*(?:/\\s*)?(\\d{4})?", Pattern.CASE_INSENSITIVE);
-                Matcher m302 = di302Pattern.matcher(cleanText);
-                if (m302.find()) {
-                    result.put("di302", m302.group(1));
-                    if (m302.group(2) != null) {
-                        result.put("tahun302", m302.group(2));
+                } else {
+                    Pattern altNib = Pattern.compile("(?:NIB)?\\s*[:\\-]?\\s*(\\d{8})\\.?(\\d{5})", Pattern.CASE_INSENSITIVE);
+                    Matcher mAltNib = altNib.matcher(cleanText);
+                    if (mAltNib.find()) {
+                        String rawNib = mAltNib.group(1) + mAltNib.group(2);
+                        String formatted = rawNib.substring(0,2) + "." + rawNib.substring(2,4) + "." + rawNib.substring(4,6) + "." + rawNib.substring(6,8) + "." + rawNib.substring(8);
+                        result.put("nib", formatted);
                     }
                 }
 
                 // 3. DI 307
-                Pattern di307Pattern = Pattern.compile("307\\s*[:/\\.\\-]?\\s*(\\d+)\\s*(?:/\\s*)?(\\d{4})?", Pattern.CASE_INSENSITIVE);
+                Pattern di307Pattern = Pattern.compile("307\\s*(?:No|No\\.?|Nomor)?\\s*[:/\\.\\-]?\\s*(\\d+)(?:\\s*/\\s*SIS)?(?:\\s*/\\s*(?:19|20)?(\\d{2,4}))?", Pattern.CASE_INSENSITIVE);
                 Matcher m307 = di307Pattern.matcher(cleanText);
                 if (m307.find()) {
                     result.put("di307", m307.group(1));
@@ -109,18 +128,32 @@ public class OcrParser {
                     }
                 }
 
-                // 4. Luas (Area)
+                // 4. Luas (e.g. "Luas: 530 m2" or "Luas : 530m2")
                 Pattern luasPattern = Pattern.compile("luas\\s*[:\\-]?\\s*(\\d+)\\s*(?:m2|M2|meter)?", Pattern.CASE_INSENSITIVE);
                 Matcher mLuas = luasPattern.matcher(cleanText);
                 if (mLuas.find()) {
                     result.put("luas", mLuas.group(1));
                 }
 
-            } else if ("tambah_pemilik".equals(docType)) {
-                // Pemilik / KTP Parsing
+                // 5. Keadaan Tanah (e.g. "Keadaan Tanah : Sebidang tanah dipergunakan...")
+                Pattern ktPattern = Pattern.compile("Keadaan\\s*Tanah\\s*[:\\-]?\\s*([^\\n]+)", Pattern.CASE_INSENSITIVE);
+                Matcher mKt = ktPattern.matcher(cleanText);
+                if (mKt.find()) {
+                    result.put("keadaanTanah", mKt.group(1).trim());
+                }
 
-                // 1. NIK / Nomor Identitas (16 digits)
-                Pattern nikPattern = Pattern.compile("(?:NIK|KTP)?\\s*(\\d{16})", Pattern.CASE_INSENSITIVE);
+                // 6. Tanda Batas (e.g. "Tanda-tanda batas : Telah terpasang...")
+                Pattern tbPattern = Pattern.compile("Tanda(?:-tanda)?\\s*batas\\s*[:\\-]?\\s*([^\\n]+)", Pattern.CASE_INSENSITIVE);
+                Matcher mTb = tbPattern.matcher(cleanText);
+                if (mTb.find()) {
+                    result.put("tandaBatas", mTb.group(1).trim());
+                }
+
+            } else if ("tambah_pemilik".equals(docType)) {
+                // Pemilik / KTP Parsing Heuristics
+                
+                // 1. NIK (16 digits)
+                Pattern nikPattern = Pattern.compile("(?:NIK|KTP)?\\s*[:\\-]?\\s*(\\d{16})", Pattern.CASE_INSENSITIVE);
                 Matcher mNik = nikPattern.matcher(cleanText);
                 if (mNik.find()) {
                     result.put("nik", mNik.group(1));
